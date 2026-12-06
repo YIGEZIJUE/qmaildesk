@@ -11,6 +11,7 @@ if os.name == "nt":
 
 from PySide6.QtWidgets import QApplication
 
+from qmaildesk import credentials
 from qmaildesk.config import AppConfig
 from qmaildesk.models import AUTH_OAUTH2, AUTH_PASSWORD, Account, ServerSettings
 from qmaildesk.theme import apply_theme
@@ -65,7 +66,9 @@ class LoginProviderTests(unittest.TestCase):
         self.assertEqual(account.provider, "qq")
         self.assertEqual(account.auth_method, AUTH_PASSWORD)
         self.assertTrue(account.send_copy)
-        self.assertTrue(account.remember_secret)
+        # Non-Windows has no DPAPI, so the dialog correctly disables
+        # "remember this credential".
+        self.assertEqual(account.remember_secret, credentials.available())
 
     def test_gmail_offers_both_login_methods(self):
         self._type("user@gmail.com")
