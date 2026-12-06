@@ -1,0 +1,100 @@
+name: 缺陷报告
+description: 报告一个可复现的问题（请勿包含凭据或私人邮件内容）
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请先搜索现有 issue，并尽量提供可复现的最小步骤。
+        请勿粘贴密码、授权码、OAuth token、完整邮箱地址或私人邮件正文。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 描述实际行为、错误提示或界面异常。
+      placeholder: 例如：选择 Gmail 账户后，点击刷新没有加载新邮件。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序列出操作步骤，注明使用的账户类型和文件夹。
+      placeholder: |
+        1. 启动 QMailDesk
+        2. 选择账户 ...
+        3. 点击 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+      description: 你认为正确的行为应该是什么？
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: QMailDesk 版本
+      description: 运行 `python app.py --version`，或查看主界面底部 / 设置页中的版本号。
+      placeholder: "例如 2.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: provider
+    attributes:
+      label: 邮件服务商
+      description: 选择出现问题的账户所使用的服务商。
+      options:
+        - QQ 邮箱
+        - Gmail
+        - Outlook.com / Microsoft 365
+        - 163 / 126 邮箱
+        - iCloud
+        - Yahoo
+        - 其他服务商
+        - 自定义域名
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志片段（可选）
+      description: |
+        桌面模式日志位于 `%APPDATA%\QMailDesk\logs\app.log`；
+        便携模式日志位于程序旁边的 `QMailDeskData\logs\app.log`。
+        请只粘贴与问题相关的末尾片段，并先删除凭据、邮箱地址和邮件内容。
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认
+      description: 公开 issue 中的内容所有人都能看到。
+      options:
+        - label: 我确认提交内容不包含密码、授权码、OAuth token、完整邮箱地址或私人邮件内容。
+          required: true

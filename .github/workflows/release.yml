@@ -1,0 +1,140 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "要发布的版本号，例如 2.0.0（可带 v 前缀）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows release
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            $version = "$env:INPUT_VERSION".Trim()
+          } else {
+            $version = "$env:REF_NAME".Trim()
+          }
+          $version = $version -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.+][0-9A-Za-z.-]+)?$') {
+            throw "无效的版本号 '$version'，请使用类似 2.0.0 的语义化版本。"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upgrade pip
+        run: python -m pip install --upgrade pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Build executable
+        shell: pwsh
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name QMailDesk --icon assets/app.ico --version-file packaging/version_info.txt app.py
+
+      - name: Set executable integrity level
+        shell: pwsh
+        continue-on-error: true
+        run: icacls dist\QMailDesk.exe /setintegritylevel Medium
+
+      - name: Assemble portable bundle
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $bundle = "dist/QMailDesk-$env:VERSION-portable"
+          New-Item -ItemType Directory -Path $bundle -Force | Out-Null
+
+          Copy-Item -Path "dist/QMailDesk.exe" -Destination $bundle -Force
+          Copy-Item -Path "LICENSE" -Destination $bundle -Force
+          New-Item -ItemType File -Path (Join-Path $bundle "portable.flag") -Force | Out-Null
+
+          $readme = "packaging/README-PORTABLE.txt"
+          if (Test-Path -LiteralPath $readme) {
+            Copy-Item -LiteralPath $readme -Destination $bundle -Force
+            Write-Host "已复制便携版说明：$readme"
+          } else {
+            Write-Host "::notice::未找到 $readme，本次发布不包含 README-PORTABLE.txt。"
+          }
+
+          $zip = "dist/QMailDesk-$env:VERSION-portable.zip"
+          Compress-Archive -Path "$bundle/*" -DestinationPath $zip -Force
+
+      - name: Generate SHA256 checksums
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $files = @(
+            "dist/QMailDesk.exe",
+            "dist/QMailDesk-$env:VERSION-portable.zip"
+          )
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path -Leaf $file)"
+          }
+          $lines | Out-File -FilePath "dist/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "dist/SHA256SUMS.txt"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QMailDesk-${{ steps.version.outputs.version }}-windows
+          path: |
+            dist/QMailDesk.exe
+            dist/QMailDesk-${{ steps.version.outputs.version }}-portable.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: QMailDesk ${{ steps.version.outputs.version }}
+          body: |
+            QMailDesk ${{ steps.version.outputs.version }} Windows 构建。
+
+            - `QMailDesk.exe`：单文件桌面版
+            - `QMailDesk-${{ steps.version.outputs.version }}-portable.zip`：便携版（包含空的 `portable.flag`）
+            - `SHA256SUMS.txt`：上述文件的 SHA-256 校验值
+
+            变更说明见仓库中的 `CHANGELOG.md`。
+          files: |
+            dist/QMailDesk.exe
+            dist/QMailDesk-${{ steps.version.outputs.version }}-portable.zip
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

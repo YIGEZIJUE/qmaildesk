@@ -1,0 +1,4 @@
+# 运行时依赖（PySide6、cryptography）请从 requirements.txt 安装。
+# 本文件只包含开发和打包工具。
+pyinstaller>=6.6
+ruff>=0.8
