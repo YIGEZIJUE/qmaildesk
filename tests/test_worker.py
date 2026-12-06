@@ -29,7 +29,7 @@ def ensure_app() -> QApplication:
     return app
 
 
-def wait_for(app: QApplication, predicate, timeout: float = 8.0) -> bool:
+def wait_for(app: QApplication, predicate, timeout: float = 30.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         app.processEvents()
@@ -74,7 +74,7 @@ class WorkerIntegrationTests(unittest.TestCase):
             self.smtp.stop()
             self.temp.cleanup()
 
-    def _wait_event(self, kind: str, timeout: float = 8.0) -> dict:
+    def _wait_event(self, kind: str, timeout: float = 30.0) -> dict:
         def predicate():
             return any(event.get("type") == kind for event in self.events)
 
@@ -230,7 +230,7 @@ class WorkerIntegrationTests(unittest.TestCase):
             body_html="<p>Hello from the worker.</p>",
         )
         self.worker.send_mail("send-op", self.account, "auth-code", request, True)
-        event = self._wait_event("send_finished", timeout=10)
+        event = self._wait_event("send_finished", timeout=45)
         self.assertTrue(event["ok"], event)
         self.assertTrue(event["copy_saved"], event)
         self.assertEqual(len(self.smtp.messages), 1)

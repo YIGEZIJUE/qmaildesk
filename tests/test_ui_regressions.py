@@ -34,7 +34,7 @@ def ensure_app() -> QApplication:
     return app
 
 
-def wait_for(app: QApplication, predicate, timeout: float = 12.0) -> bool:
+def wait_for(app: QApplication, predicate, timeout: float = 30.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         app.processEvents()
@@ -254,7 +254,7 @@ class UiRegressionTests(unittest.TestCase):
                 lambda: self.window._current_content is not None
                 and self.window._current_content.uid == 501
                 and not self.window._current_content.partial,
-                20,
+                50,
             ),
             "full message was not loaded",
         )

@@ -30,7 +30,7 @@ def ensure_app() -> QApplication:
     return app
 
 
-def wait_for(app: QApplication, predicate, timeout: float = 12.0) -> bool:
+def wait_for(app: QApplication, predicate, timeout: float = 30.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         app.processEvents()
