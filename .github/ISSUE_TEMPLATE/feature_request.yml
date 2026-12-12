@@ -1,0 +1,45 @@
+name: 功能建议
+description: 描述你希望 QMailDesk 解决的问题或新增的能力
+title: "[Feature] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢建议。请先搜索现有 issue，避免重复提案。
+        涉及界面改动的建议，欢迎附上草图或参考截图（请使用虚构数据）。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 当前使用中遇到了什么不便？请描述场景，而不只是功能名称。
+      placeholder: 例如：我有多个自定义域名邮箱，每次都要手动填写服务器地址。
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 建议的解决方案
+      description: 你希望 QMailDesk 如何解决这个问题？
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+      description: 你尝试过或考虑过哪些其他做法？为什么不够好？
+    validations:
+      required: false
+
+  - type: textarea
+    id: providers
+    attributes:
+      label: 相关邮件服务商
+      description: 该建议与哪些服务商有关？例如 Gmail、Outlook.com、QQ 邮箱或自定义域名。无关时可留空。
+      placeholder: 例如：Gmail、Outlook.com、自定义域名
+    validations:
+      required: false

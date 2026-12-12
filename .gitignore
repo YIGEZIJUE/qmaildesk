@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local app data (desktop + portable)
+config.json
+config.json.broken
+QMailDeskData/
+secrets.vault
+portable.flag
+portable.mode
+
+# Build output
+build/
+dist/
+*.spec
+
+# Logs and scratch files
+*.log
+test-output.log
+.probe*
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generated screenshots during development
+docs/_*.png

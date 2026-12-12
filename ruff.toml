@@ -1,0 +1,20 @@
+# 保守的静态检查配置：优先保证现有代码可以通过，新代码仍接受基础规则检查。
+target-version = "py310"
+line-length = 100
+
+extend-exclude = [".venv", "build", "dist", "docs", "__pycache__"]
+
+[lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "E402"]
+
+[lint.per-file-ignores]
+# 这些文件早于 ruff 配置，保留现状以免把纯格式改动混入功能 PR。
+"qmaildesk/config.py" = ["I001"]
+"qmaildesk/outgoing.py" = ["I001", "F841"]
+"qmaildesk/widgets/composer.py" = ["I001"]
+"qmaildesk/widgets/login_dialog.py" = ["I001", "F401"]
+"qmaildesk/widgets/main_window.py" = ["F541", "F841"]
+# 测试与截图工具中的既有导入顺序和未使用导入不影响运行。
+"tests/*" = ["I001", "F401"]
+"tools/*" = ["F401"]
