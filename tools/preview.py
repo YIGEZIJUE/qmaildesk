@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import QApplication
 
 from qmaildesk.config import AppConfig
+from qmaildesk.folders import STARRED_FOLDER_NAME, make_starred_folder
 from qmaildesk.icons import app_icon
 from qmaildesk.models import (
     Account,
@@ -93,7 +94,7 @@ def _sample_content() -> ParsedMessage:
     <p>你好，</p>
     <p>十二月的第一场流星雨会在本周末达到峰值。我们打算去城郊那片开阔的山谷，
     带上热茶和折叠椅，等夜空慢慢暗下来。</p>
-    <img src="cid:starry-banner@demo" width="900" alt="山野观星计划">
+    <p style="margin:14px 0;"><img src="cid:starry-banner@demo" alt="山野观星计划"></p>
     <p>如果你也想来，下面是一些安排：</p>
     <table cellpadding="7" cellspacing="0" style="border-collapse:collapse;">
       <tr><td style="color:#7A8A9B;">集合</td><td>12 月 13 日 17:30 · 北门地铁站 A 口</td></tr>
@@ -198,6 +199,7 @@ def main() -> int:
     headers = _headers()
     folders = [
         Folder("INBOX", "/", {"\\HasNoChildren"}, "inbox"),
+        make_starred_folder(),
         Folder("Sent Messages", "/", {"\\Sent"}, "sent"),
         Folder("Drafts", "/", {"\\Drafts"}, "drafts"),
         Folder("Deleted Messages", "/", {"\\Trash"}, "trash"),
@@ -224,7 +226,7 @@ def main() -> int:
     window._account_card.set_account(account)
     window._folder_list.set_folders(folders, selected_name="INBOX")
     window._folder_list.update_counts(
-        {"INBOX": 3, "Drafts": 1, "Junk": 2}
+        {"INBOX": 3, "Drafts": 1, "Junk": 2, STARRED_FOLDER_NAME: 1}
     )
     window._message_model.set_messages(headers)
     window._list_stack.setCurrentIndex(0)
