@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 from .. import APP_NAME, APP_NAME_ZH, __version__, providers
 from ..config import AppConfig, ConfigError
 from ..folders import STARRED_FOLDER_NAME, make_starred_folder
+from ..html_render import cleanup_preview_files
 from ..icons import app_icon, icon, logo_pixmap
 from ..models import (
     Account,
@@ -285,6 +286,11 @@ class MainWindow(QMainWindow):
         self._splitter.setHandleWidth(1)
         self._list_pane = self._build_list_pane()
         self.reader = ReaderPane()
+        # Older versions wrote browser previews to the system temp directory.
+        # Purge those legacy files; portable mode removes every preview file.
+        cleanup_preview_files(
+            max_age_seconds=0 if self.config.portable else 24 * 60 * 60
+        )
         self._splitter.addWidget(self._list_pane)
         self._splitter.addWidget(self.reader)
         self._splitter.setStretchFactor(0, 0)
@@ -938,6 +944,7 @@ class MainWindow(QMainWindow):
             LOG.info("could not persist refreshed OAuth token: %s", exc)
 
     def _disconnect_ui(self) -> None:
+        self.reader.shutdown_previews()
         self._auto_refresh_timer.stop()
         self._search_op = ""
         self._search_query = ""
@@ -2446,6 +2453,7 @@ class MainWindow(QMainWindow):
         self._page_timeout.stop()
         self._auto_refresh_timer.stop()
         self._auto_lock_timer.stop()
+        self.reader.shutdown_previews()
         app = QApplication.instance()
         if app is not None:
             app.removeEventFilter(self)

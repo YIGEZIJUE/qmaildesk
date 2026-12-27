@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "2.3.0"
+__version__ = "2.3.1"
 APP_NAME = "QMailDesk"
 APP_NAME_ZH = "轻邮"
 APP_TAGLINE = "多邮箱桌面客户端"

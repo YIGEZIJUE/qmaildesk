@@ -354,16 +354,26 @@ def build_preview_html(html: str, inline_images: dict[str, bytes] | None) -> str
     )
 
 
-def write_preview_file(html: str, uid: int) -> Path:
-    folder = Path(tempfile.gettempdir()) / "QMailDesk" / "previews"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"mail-{int(uid)}-{int(time.time())}.html"
-    path.write_text(html, encoding="utf-8")
-    cutoff = time.time() - 7 * 24 * 60 * 60
+def preview_directory() -> Path:
+    return Path(tempfile.gettempdir()) / "QMailDesk" / "previews"
+
+
+def cleanup_preview_files(
+    max_age_seconds: int = 24 * 60 * 60, folder: Path | None = None
+) -> int:
+    """Delete browser-preview HTML files, returning how many were removed."""
+    target = Path(folder) if folder is not None else preview_directory()
+    removed = 0
+    cutoff = time.time() - max(0, int(max_age_seconds))
     try:
-        for old in folder.glob("mail-*.html"):
-            if old.stat().st_mtime < cutoff:
+        for old in target.glob("mail-*.html"):
+            try:
+                if old.stat().st_mtime >= cutoff and max_age_seconds > 0:
+                    continue
                 old.unlink(missing_ok=True)
+                removed += 1
+            except OSError:
+                continue
     except OSError:
         pass
-    return path
+    return removed

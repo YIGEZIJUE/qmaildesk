@@ -32,7 +32,7 @@ python tools\preview.py  # 必要时刷新 docs/ 截图
 
 确认：
 
-- 测试全部通过（当前 170 个）。
+- 测试全部通过（当前 175 个）。
 - `docs/*.png` 与当前 UI 一致。
 - 仓库里没有 `config.json`、`secrets.vault`、`QMailDeskData/`、`*.log`、`.venv/`。
 - `git status` 中没有个人邮箱、令牌或截图源文件。
@@ -58,23 +58,23 @@ python tools\preview.py  # 必要时刷新 docs/ 截图
    - 保护 `main` 分支，要求 CI 通过后再合并
    - 确认 Actions 有写权限（release workflow 需要 `contents: write`）
 
-## 4. 发布 2.3.0
+## 4. 发布 2.3.1
 
 1. 确认三处版本号一致：
    - `qmaildesk/__init__.py` 的 `__version__`
    - `pyproject.toml` 的 `project.version`
    - `packaging/version_info.txt` 的 `filevers` / `ProductVersion`
-2. 更新 `CHANGELOG.md`，把 `[Unreleased]` 合并到 `[2.3.0]`。
+2. 更新 `CHANGELOG.md`，把 `[Unreleased]` 合并到 `[2.3.1]`。
 3. 打标签并推送，触发 `.github/workflows/release.yml`：
 
    ```powershell
-   git tag -a v2.3.0 -m "QMailDesk 2.3.0"
-   git push origin v2.3.0
+   git tag -a v2.3.1 -m "QMailDesk 2.3.1"
+   git push origin v2.3.1
    ```
 
 4. 在 Actions 页面确认 Windows 构建成功，Release 附件包含：
    - `QMailDesk.exe`
-   - `QMailDesk-2.3.0-portable.zip`
+   - `QMailDesk-2.3.1-portable.zip`
    - `SHA256SUMS.txt`
 5. 用 `SHA256SUMS.txt` 校验下载文件，并在干净 Windows 机器上试运行一次。
 

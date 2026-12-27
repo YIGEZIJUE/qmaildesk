@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import base64
+import tempfile
 import unittest
+from pathlib import Path
 
 from qmaildesk.html_render import (
     build_preview_html,
+    cleanup_preview_files,
     embed_inline_images,
     prepare_email_html,
 )
@@ -65,6 +68,17 @@ class HtmlRenderTests(unittest.TestCase):
         )
         self.assertNotIn("blocked-image://remote", document)
         self.assertIn("data:image/gif;base64,", document)
+
+    def test_legacy_preview_files_can_be_purged(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root_path = Path(folder)
+            first = root_path / "mail-7-1.html"
+            second = root_path / "unrelated.txt"
+            first.write_text("<html>legacy preview</html>", encoding="utf-8")
+            second.write_text("keep me", encoding="utf-8")
+            self.assertEqual(cleanup_preview_files(max_age_seconds=0, folder=root_path), 1)
+            self.assertFalse(first.exists())
+            self.assertTrue(second.exists())
 
     def test_preview_is_self_contained(self):
         document = build_preview_html(

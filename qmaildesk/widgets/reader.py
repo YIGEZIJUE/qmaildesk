@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..html_render import build_preview_html, prepare_email_html, write_preview_file
+from ..html_render import build_preview_html, prepare_email_html
 from ..icons import icon
 from ..mail_utils import (
     format_date_full,
@@ -43,6 +43,7 @@ from ..mail_utils import (
     unique_path,
 )
 from ..models import Attachment, ParsedMessage, normalise_flags
+from ..preview_server import PreviewServer
 from ..sanitizer import sanitize_email_html
 from ..theme import C
 from .common import Avatar, ElidedLabel, FlowLayout, IconButton, Spinner
@@ -399,6 +400,7 @@ class ReaderPane(QFrame):
         self._image_token = 0
         self._pending_save: Optional[tuple[str, int, str]] = None
         self._pending_save_all: str = ""
+        self._preview_server: Optional[PreviewServer] = None
 
         self._fetcher = RemoteImageFetcher(self)
         self._fetcher.imagesReady.connect(self._on_remote_images)
@@ -421,6 +423,7 @@ class ReaderPane(QFrame):
 
     # --------------------------------------------------------------- public API
     def show_empty(self) -> None:
+        self.shutdown_previews()
         self._image_token += 1
         self._fetcher.abort()
         self._loading_spinner.stop()
@@ -433,6 +436,7 @@ class ReaderPane(QFrame):
         self._stack.setCurrentWidget(self._empty_page)
 
     def show_loading(self, subject: str = "", sender: str = "") -> None:
+        self.shutdown_previews()
         self._image_token += 1
         self._fetcher.abort()
         self._loading_title.setText(subject or "正在打开邮件…")
@@ -942,12 +946,18 @@ class ReaderPane(QFrame):
         read = "\\SEEN" in self._flags
         self.readStateRequested.emit(not read)
 
+    def shutdown_previews(self) -> None:
+        server, self._preview_server = self._preview_server, None
+        if server is not None:
+            server.stop()
+
     def open_in_browser(self) -> None:
         """Render the message in the default browser for full web parity.
 
-        The document is still sanitised and inline images are inlined; remote
-        images only load if the user already asked to show them, so opening the
-        preview does not silently enable tracking pixels.
+        The document is sanitised and inline images are inlined; remote images
+        only load if the user already asked to show them.  It is served from
+        memory through an ephemeral loopback-only URL, so portable mode gets the
+        same browser rendering without putting mail content in a temp file.
         """
         if self._content is None or not self._html_raw.strip():
             return
@@ -955,11 +965,20 @@ class ReaderPane(QFrame):
         result = sanitize_email_html(self._html_raw, allow_remote=allow_remote)
         document = build_preview_html(result.html, self._content.inline_images)
         try:
-            path = write_preview_file(document, self._content.uid)
-        except OSError as exc:
-            QMessageBox.warning(self, "无法创建预览文件", str(exc))
+            server = PreviewServer(document, ttl_seconds=600).start()
+        except Exception as exc:  # loopback bind or unexpected HTML failure
+            QMessageBox.warning(
+                self,
+                "无法启动浏览器预览",
+                f"无法启动本机临时预览服务：\n{exc}",
+            )
             return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+        old_server, self._preview_server = self._preview_server, server
+        if old_server is not None:
+            old_server.stop()
+        if not QDesktopServices.openUrl(QUrl(server.url)):
+            server.stop()
+            self._preview_server = None
             QMessageBox.warning(
                 self,
                 "无法打开浏览器",
