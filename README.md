@@ -17,13 +17,13 @@
 
 ## 下载
 
-当前版本 **2.3.1**（2026-12-27）。前往 [Releases](https://github.com/YIGEZIJUE/qmaildesk/releases)
+当前版本 **2.4.0**（2027-01-01）。前往 [Releases](https://github.com/YIGEZIJUE/qmaildesk/releases)
 下载对应文件：
 
 | 文件 | 用途 |
 | --- | --- |
 | `QMailDesk.exe` | Windows 10/11 单文件版，免安装 |
-| `QMailDesk-2.3.1-portable.zip` | U 盘便携版；首启设置便携密码后使用 |
+| `QMailDesk-2.4.0-portable.zip` | U 盘便携版；首启设置便携密码后使用 |
 | `SHA256SUMS.txt` | 下载文件的 SHA-256 校验值 |
 
 程序未签名，Windows SmartScreen 可能提示；请核对 SHA-256 后选择“仍要运行”。
@@ -31,6 +31,8 @@
 
 ## 最近更新
 
+- **2.4.0** — 重构工作队列与缓存：连续切页/搜索/读信会自动跳过被取代的旧请求；正文缓存
+  增加容量上限与自动清理；抽出界面面板和自动刷新/锁定策略，整体更易维护、响应更快。
 - **2.3.1** — 浏览器预览不再写系统临时目录：改由仅本机的内存 HTTP 服务提供，便携模式
   同样可用；启动时清理旧版本遗留的预览文件。
 - **2.3.0** — 新增与收件箱同级的 **星标邮件** 页签，聚合各文件夹中的星标邮件，并显示
@@ -195,7 +197,7 @@ Windows 也可以双击 `run.bat`，缺少依赖时会自动安装。
 ## 便携模式（U 盘）
 
 1. 把 `QMailDesk.exe` 放到 U 盘上的一个文件夹中（建议单独建一个文件夹），或直接使用
-   发布页的 `QMailDesk-2.3.1-portable.zip`。
+   发布页的 `QMailDesk-2.4.0-portable.zip`。
 2. Windows 把该盘识别为**可移动磁盘**时会自动启用便携模式，数据保存在 EXE 旁边的
    `QMailDeskData\`。如果 U 盘被识别为固定磁盘，可在 EXE 同目录新建空文件
    `portable.flag` 强制启用。
@@ -276,7 +278,7 @@ python -m unittest discover -s tests -v
 
 测试包含进程内伪 IMAP/SMTP 服务器，真实走一遍 `imaplib` / `smtplib` 的登录、LIST、
 SELECT、UID SEARCH/FETCH、STORE、APPEND、SMTP AUTH 与 DATA，不需要真实邮箱。目前
-共 175 个测试，覆盖服务商匹配、OAuth2、文件夹角色、HTML 清洗、MIME 解析、邮件构建、
+共 180 个测试，覆盖服务商匹配、OAuth2、文件夹角色、HTML 清洗、MIME 解析、邮件构建、
 DPAPI 配置、便携保险库、SQLite/内存缓存、IMAP/SMTP 协议、工作线程与完整 UI 收发流程。
 
 生成截图（本地虚构数据，不连邮箱）：

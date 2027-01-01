@@ -61,7 +61,7 @@ Linux / macOS：
 QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
 ```
 
-2.3.1 版本的测试套件共 175 项，在 Windows 11 + Python 3.11.3 + PySide6 6.12.1
+2.4.0 版本的测试套件共 180 项，在 Windows 11 + Python 3.11.3 + PySide6 6.12.1
 上全部通过。新增功能或修复缺陷时，请同时补充或更新测试。
 
 ### 打包检查

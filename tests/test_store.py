@@ -4,6 +4,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from qmaildesk.models import Folder, MessageHeader
 from qmaildesk.store import MailStore
@@ -102,6 +103,32 @@ class StoreTests(unittest.TestCase):
         stats = self.store.cache_stats("a@qq.com")
         self.assertEqual(stats["body_count"], 1)
         self.assertGreaterEqual(stats["raw_bytes"], len(raw))
+
+    def test_body_cache_is_trimmed_to_budget(self):
+        self.store.save_folders("a@qq.com", [Folder("INBOX", role="inbox")])
+        self.store.note_uidvalidity("a@qq.com", "INBOX", "inbox", 1)
+        self.store.cache_body("a@qq.com", "INBOX", 1, 1, b"a" * 100)
+        time.sleep(0.02)
+        self.store.cache_body("a@qq.com", "INBOX", 1, 2, b"b" * 200)
+        removed = self.store.prune_bodies_by_budget(250)
+        self.assertEqual(removed, 1)
+        self.assertIsNone(self.store.get_body("a@qq.com", "INBOX", 1, 1))
+        self.assertEqual(
+            self.store.get_body("a@qq.com", "INBOX", 1, 2), b"b" * 200
+        )
+
+    def test_headers_are_capped_per_folder(self):
+        self.store.save_folders("a@qq.com", [Folder("INBOX", role="inbox")])
+        self.store.note_uidvalidity("a@qq.com", "INBOX", "inbox", 1)
+        headers = [
+            MessageHeader(uid=uid, subject=str(uid), date_ts=float(uid))
+            for uid in range(1, 6)
+        ]
+        with mock.patch("qmaildesk.store.HEADERS_PER_FOLDER_MAX", 3):
+            self.store.cache_headers("a@qq.com", "INBOX", 1, headers)
+        page, total, _ = self.store.get_cached_page("a@qq.com", "INBOX", 30, 0)
+        self.assertEqual(total, 3)
+        self.assertEqual([item.uid for item in page], [5, 4, 3])
 
     def test_clear_cache(self):
         self.store.save_folders("a@qq.com", [Folder("INBOX", role="inbox")])

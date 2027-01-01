@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import threading
 import traceback
 from typing import Optional
 
@@ -56,11 +57,20 @@ def _friendly(exc: BaseException) -> tuple[str, str]:
 class MailWorker(QThread):
     event = Signal(object)
 
+    #: Queued read-only jobs that can be superseded by a newer request for the
+    #: same view.  Mutating jobs (flags, delete, send) are always kept in order.
+    _VIEW_KEYS = frozenset({"session", "folder_view", "message_view", "counts"})
+
     def __init__(self, store: MailStore, parent=None):
         super().__init__(parent)
         self.store = store
-        self._queue: "queue.Queue[tuple[str, dict]]" = queue.Queue()
+        self._queue: "queue.Queue[tuple[str, dict, Optional[int]]]" = queue.Queue()
         self._closing = False
+        self._lock = threading.Lock()
+        self._token_seq = 0
+        self._superseded: set[int] = set()
+        self._latest_by_key: dict[tuple, int] = {}
+        self._active_token: Optional[int] = None
         self._session: Optional[MailSession] = None
         self._account: Optional[Account] = None
         self._secret = ""
@@ -224,7 +234,7 @@ class MailWorker(QThread):
                 self.wait(wait_ms)
             return
         self._closing = True
-        self._queue.put(("__stop__", {}))
+        self._queue.put(("__stop__", {}, None))
         if self.isRunning():
             if not self.wait(wait_ms):
                 LOG.warning("IMAP worker did not stop in time; terminating")
@@ -235,13 +245,16 @@ class MailWorker(QThread):
     def run(self) -> None:  # noqa: D401
         self.setPriority(QThread.Priority.NormalPriority)
         while True:
-            command, kwargs = self._queue.get()
+            command, kwargs, token = self._queue.get()
             if command == "__stop__":
                 break
+            if token is not None and token in self._superseded:
+                continue
             handler = getattr(self, f"_cmd_{command}", None)
             if handler is None:
                 LOG.error("unknown worker command: %s", command)
                 continue
+            self._active_token = token
             try:
                 handler(**kwargs)
             except Exception as exc:  # noqa: BLE001 - one bad command must not kill the worker
@@ -311,7 +324,41 @@ class MailWorker(QThread):
     def _submit(self, command: str, **kwargs) -> None:
         if self._closing:
             return
-        self._queue.put((command, kwargs))
+        key = self._coalesce_key(command, kwargs)
+        with self._lock:
+            self._token_seq += 1
+            token = self._token_seq
+            if key is not None:
+                previous = self._latest_by_key.get(key)
+                if previous is not None:
+                    self._superseded.add(previous)
+                self._latest_by_key[key] = token
+            self._queue.put((command, kwargs, token))
+
+    @staticmethod
+    def _coalesce_key(command: str, kwargs: dict) -> Optional[tuple]:
+        if command in {"connect", "disconnect"}:
+            return ("session",)
+        if command in {"open_folder", "open_starred", "search_folder", "load_more"}:
+            return ("folder_view",)
+        if command == "load_message":
+            return ("message_view",)
+        if command == "refresh_counts":
+            return ("counts",)
+        return None
+
+    def _drop_pending_views(self) -> None:
+        """Cancel every queued read-only job (used when switching session)."""
+        with self._lock:
+            for key in tuple(self._latest_by_key):
+                if key in self._VIEW_KEYS:
+                    self._superseded.add(self._latest_by_key.pop(key))
+
+    def _is_superseded(self, token: Optional[int]) -> bool:
+        if token is None:
+            return False
+        with self._lock:
+            return token in self._superseded
 
     @property
     def connected(self) -> bool:
@@ -327,6 +374,7 @@ class MailWorker(QThread):
 
     # ------------------------------------------------------------------ commands
     def _cmd_connect(self, gen: int, account: Account, secret: str) -> None:
+        self._drop_pending_views()
         self._close_session()
         self._gen = gen
         self._account = account
@@ -461,6 +509,8 @@ class MailWorker(QThread):
         ]
         collected: list[MessageHeader] = []
         for folder in wanted:
+            if self._is_superseded(self._active_token):
+                return
             try:
                 _, uidvalidity = session.select(folder.name)
                 uids = session.search_flagged()
@@ -844,6 +894,7 @@ class MailWorker(QThread):
     def _cmd_disconnect(self, gen: int) -> None:
         if gen != self._gen:
             return
+        self._drop_pending_views()
         account_email = self._account.email if self._account is not None else ""
         self._close_session()
         self._folders = []

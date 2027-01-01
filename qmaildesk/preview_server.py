@@ -41,7 +41,9 @@ class PreviewServer:
         expected = f"/preview/{token}"
 
         class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
+            # One request per connection so browser keep-alive sockets do not
+            # leave idle threads open after the page is rendered.
+            protocol_version = "HTTP/1.0"
 
             def log_message(self, fmt, *args):  # noqa: N802 - stdlib hook
                 return

@@ -177,6 +177,23 @@ class WorkerIntegrationTests(unittest.TestCase):
         self.assertEqual(folders, {"INBOX", "Sent Messages"})
         self.assertTrue(all("\\FLAGGED" in message["flags"] for message in result["messages"]))
 
+    def test_superseded_view_commands_are_coalesced(self):
+        pending = MailWorker(self.store)
+        try:
+            pending.open_folder(1, "a", "INBOX", 30)
+            pending.open_folder(1, "b", "Sent Messages", 30)
+            self.assertEqual(pending._queue.qsize(), 2)
+            self.assertEqual(len(pending._superseded), 1)
+
+            pending.load_message(1, "m1", "INBOX", 10, set(), 0, False, True)
+            pending.load_message(1, "m2", "INBOX", 11, set(), 0, False, True)
+            self.assertEqual(pending._queue.qsize(), 4)
+            # The earlier folder view and earlier message view are superseded.
+            self.assertEqual(len(pending._superseded), 2)
+            self.assertIn(("message_view",), pending._latest_by_key)
+        finally:
+            pending._close_session()
+
     def test_large_message_uses_partial_body_then_full_load(self):
         message = EmailMessage(policy=policy.default)
         message["Subject"] = "大邮件测试"

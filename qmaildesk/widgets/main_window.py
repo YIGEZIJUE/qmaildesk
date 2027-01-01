@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Callable, Optional
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QModelIndex, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QModelIndex, QPoint, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -40,14 +40,16 @@ from ..models import (
     ParsedMessage,
     normalise_flags,
 )
+from ..policy import AutoLockDecision, decide_auto_lock, decide_auto_refresh
 from ..store import MailStore
 from ..theme import C
 from ..worker import MAX_SEARCH_RESULTS, MailWorker
-from .common import Avatar, IconButton, Spinner, ToastManager
+from .common import IconButton, Spinner, ToastManager
 from .composer import ComposeWindow
 from .folder_list import FolderList
 from .login_dialog import LoginDialog
 from .message_list import MessageListModel, MessageListView
+from .panels import AccountCard, ListStatePage
 from .portable_dialogs import PortableSetupDialog, PortableUnlockDialog
 from .reader import ReaderPane
 from .settings_dialog import SettingsDialog
@@ -64,122 +66,6 @@ except Exception:  # pragma: no cover
 
 def _now_text() -> str:
     return datetime.now().strftime("%H:%M")
-
-
-class AccountCard(QFrame):
-    clicked = Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("AccountCard")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        self.setFixedHeight(64)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 9, 9, 9)
-        layout.setSpacing(9)
-        self._avatar = Avatar(34)
-        layout.addWidget(self._avatar)
-        text = QVBoxLayout()
-        text.setSpacing(1)
-        self._name = QLabel("")
-        self._name.setObjectName("AccountName")
-        self._name.setStyleSheet(
-            "color: #FFFFFF; font-size: 9.5pt; font-weight: 600; background: transparent;"
-        )
-        self._email = QLabel("")
-        self._email.setObjectName("AccountMail")
-        self._email.setStyleSheet(
-            f"color: {C.SIDEBAR_MUTED}; font-size: 8pt; background: transparent;"
-        )
-        text.addWidget(self._name)
-        text.addWidget(self._email)
-        layout.addLayout(text, 1)
-        chevron = QLabel()
-        chevron.setPixmap(icon("chevron-down", C.SIDEBAR_MUTED, 14).pixmap(14, 14))
-        layout.addWidget(chevron)
-
-    def set_account(self, account: Account) -> None:
-        self._avatar.set_identity(account.human_name, account.email)
-        self._name.setText(account.human_name)
-        self._email.setText(account.email)
-        provider = providers.describe_account(account)
-        self.setToolTip(f"{account.email}\n{provider.name}\n点击切换或管理账户")
-
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
-
-
-class ListStatePage(QWidget):
-    actionTriggered = Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(36, 36, 36, 36)
-        layout.addStretch(1)
-        self._spinner = Spinner(24, C.ACCENT)
-        spinner_row = QHBoxLayout()
-        spinner_row.addStretch(1)
-        spinner_row.addWidget(self._spinner)
-        spinner_row.addStretch(1)
-        self._spinner.hide()
-        layout.addLayout(spinner_row)
-        self._glyph = QLabel()
-        self._glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self._glyph)
-        self._title = QLabel("")
-        self._title.setObjectName("EmptyTitle")
-        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._title.setWordWrap(True)
-        layout.addWidget(self._title)
-        layout.addSpacing(5)
-        self._text = QLabel("")
-        self._text.setObjectName("EmptyText")
-        self._text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._text.setWordWrap(True)
-        layout.addWidget(self._text)
-        layout.addSpacing(12)
-        self._button = QPushButton("重试")
-        self._button.setObjectName("SecondaryButton")
-        self._button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._button.clicked.connect(lambda: self.actionTriggered.emit())
-        button_row = QHBoxLayout()
-        button_row.addStretch(1)
-        button_row.addWidget(self._button)
-        button_row.addStretch(1)
-        layout.addLayout(button_row)
-        layout.addStretch(1)
-        self._button.hide()
-
-    def stop_spinner(self) -> None:
-        self._spinner.stop()
-
-    def configure(
-        self,
-        *,
-        title: str,
-        text: str = "",
-        icon_name: str = "inbox",
-        spinner: bool = False,
-        button_text: str = "",
-        color: str = C.BORDER_STRONG,
-    ) -> None:
-        self._title.setText(title)
-        self._text.setText(text)
-        self._text.setVisible(bool(text))
-        if icon_name and not spinner:
-            self._glyph.setPixmap(icon(icon_name, color, 42).pixmap(42, 42))
-        self._glyph.setVisible(bool(icon_name) and not spinner)
-        if spinner:
-            self._spinner.start()
-        else:
-            self._spinner.stop()
-        self._button.setVisible(bool(button_text))
-        if button_text:
-            self._button.setText(button_text)
 
 
 class MainWindow(QMainWindow):
@@ -1473,15 +1359,15 @@ class MainWindow(QMainWindow):
             self._auto_lock_timer.start()
 
     def _auto_refresh_tick(self) -> None:
-        if (
-            self._account is None
-            or self._current_folder is None
-            or self._portable_locked
-            or self._login_dialog is not None
-            or self._portable_dialog is not None
+        if not decide_auto_refresh(
+            has_account=self._account is not None,
+            has_folder=self._current_folder is not None,
+            portable_locked=self._portable_locked,
+            has_dialog=self._login_dialog is not None
+            or self._portable_dialog is not None,
+            page_loading=self._page_loading,
+            message_op=bool(self._message_op),
         ):
-            return
-        if self._page_loading or self._message_op:
             return
         try:
             self.worker.refresh_counts(self._gen)
@@ -1494,26 +1380,25 @@ class MainWindow(QMainWindow):
             self._select_folder(self._current_folder, keep_selection=True)
 
     def _auto_lock_tick(self) -> None:
-        if (
-            not self.config.portable
-            or self._portable_locked
-            or self._account is None
-            or not self.config.vault_unlocked
-        ):
-            return
-        if (
-            self._login_dialog is not None
-            or self._portable_dialog is not None
-            or self._composers
-        ):
-            # Do not interrupt a dialog or an unsent composer; retry later.
-            self._last_activity = time.monotonic()
-            return
         try:
             minutes = int(self._prefs.get("auto_lock_minutes", 10) or 0)
         except (TypeError, ValueError):
             minutes = 0
-        if minutes > 0 and time.monotonic() - self._last_activity >= minutes * 60:
+        decision = decide_auto_lock(
+            portable=self.config.portable,
+            portable_locked=self._portable_locked,
+            vault_unlocked=bool(self.config.vault_unlocked),
+            has_account=self._account is not None,
+            has_dialog=self._login_dialog is not None
+            or self._portable_dialog is not None,
+            has_composers=bool(self._composers),
+            auto_lock_minutes=minutes,
+            idle_seconds=time.monotonic() - self._last_activity,
+        )
+        if decision is AutoLockDecision.RESET_ACTIVITY:
+            self._last_activity = time.monotonic()
+            return
+        if decision is AutoLockDecision.LOCK:
             self._lock_client()
 
     # --------------------------------------------------------------------- search

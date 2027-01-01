@@ -20,6 +20,13 @@ from .models import Folder, MessageHeader, normalise_flags
 
 LOG = logging.getLogger(__name__)
 
+#: Default upper bound for uncompressed message bodies kept in SQLite.  The
+#: cache is trimmed oldest-first after each write so a long-running profile can
+#: not grow without limit.
+BODY_CACHE_MAX_BYTES = 256 * 1024 * 1024
+#: Upper bound on cached headers kept per folder (newest retained).
+HEADERS_PER_FOLDER_MAX = 2000
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS folders (
     account TEXT NOT NULL,
@@ -103,7 +110,6 @@ class MailStore:
             self._conn.execute("PRAGMA foreign_keys=OFF")
             self._conn.executescript(_SCHEMA)
             self._conn.commit()
-
     @property
     def is_memory(self) -> bool:
         return self._memory
@@ -245,7 +251,26 @@ class MailStore:
                 """,
                 rows,
             )
+            self._prune_headers(
+                account, folder_name, int(uidvalidity or 0), HEADERS_PER_FOLDER_MAX
+            )
             self._conn.commit()
+
+    def _prune_headers(
+        self, account: str, folder_name: str, uidvalidity: int, keep: int
+    ) -> None:
+        self._conn.execute(
+            """
+            DELETE FROM headers
+            WHERE rowid IN (
+                SELECT rowid FROM headers
+                WHERE account=? AND folder=? AND uidvalidity=?
+                ORDER BY date_ts DESC, uid DESC
+                LIMIT -1 OFFSET ?
+            )
+            """,
+            (account, folder_name, int(uidvalidity), max(0, int(keep))),
+        )
 
     def get_cached_page(
         self,
@@ -447,6 +472,47 @@ class MailStore:
                 ),
             )
             self._conn.commit()
+            if not self._memory:
+                self._prune_bodies_by_budget(account, BODY_CACHE_MAX_BYTES)
+
+    def _prune_bodies_by_budget(self, account: str, max_bytes: int) -> int:
+        """Delete oldest bodies for ``account`` until the total is under budget."""
+        rows = self._conn.execute(
+            "SELECT uid, folder, uidvalidity, raw_size FROM bodies "
+            "WHERE account=? ORDER BY last_access DESC, uid DESC",
+            (account,),
+        ).fetchall()
+        total = sum(int(row["raw_size"] or 0) for row in rows)
+        overflow = total - max(0, int(max_bytes))
+        removed = 0
+        for row in reversed(rows):
+            if overflow <= 0:
+                break
+            self._conn.execute(
+                "DELETE FROM bodies WHERE account=? AND folder=? AND "
+                "uidvalidity=? AND uid=?",
+                (
+                    account,
+                    row["folder"],
+                    int(row["uidvalidity"]),
+                    int(row["uid"]),
+                ),
+            )
+            overflow -= int(row["raw_size"] or 0)
+            removed += 1
+        if removed:
+            self._conn.commit()
+        return removed
+
+    def prune_bodies_by_budget(self, max_bytes: int = BODY_CACHE_MAX_BYTES) -> int:
+        """Public entry point for settings or maintenance; returns rows removed."""
+        removed = 0
+        with self._lock:
+            for (account,) in self._conn.execute(
+                "SELECT DISTINCT account FROM bodies"
+            ).fetchall():
+                removed += self._prune_bodies_by_budget(account, max_bytes)
+        return removed
 
     def get_body(
         self,
